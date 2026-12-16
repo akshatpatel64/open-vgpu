@@ -5,7 +5,7 @@ image:
   # Prebuilt runtime image bundling libopenvgpu.so, libnodus_interpose.so,
   # and the Go open-vgpu-k8s-plugin / nodus-dra-driver binaries.
   repository: ghcr.io/nodus-compute/open-vgpu
-  tag: "0.1.0"
+  tag: "0.3.0"
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
