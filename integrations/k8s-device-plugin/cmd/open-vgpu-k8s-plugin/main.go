@@ -1,5 +1,8 @@
-// Command open-vgpu-k8s-plugin discovers NVIDIA GPUs on a Kubernetes node and
-// runs the Kubelet Device Plugin v1beta1 gRPC daemon advertising `open-vgpu.ai/gpu`.
+// Command open-vgpu-k8s-plugin discovers NVIDIA GPUs on a Kubernetes node,
+// runs the Kubelet Device Plugin v1beta1 gRPC daemon advertising `open-vgpu.ai/gpu`,
+// optionally syncs CDI v0.6.0 specs (/etc/cdi/open-vgpu.json), isolates single-GPU
+// failures without crashing the node, and optionally serves Prometheus /metrics
+// and Unix-socket HTTP/JSON allocation RPCs.
 package main
 
 import (
@@ -7,12 +10,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/exec"
 	"os/signal"
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/nodus-compute/open-vgpu/integrations/k8s-device-plugin/pkg/plugin"
 )
@@ -65,6 +70,9 @@ func main() {
 	pluginsDir := flag.String("plugins-dir", plugin.DefaultPluginsHostDir, "optional host directory of nodus_ext_v1 plugins bind-mounted read-only into pods when present")
 	socketPath := flag.String("socket", plugin.DefaultPluginSocket, "device plugin Unix domain socket path")
 	kubeletSocket := flag.String("kubelet-socket", plugin.DefaultKubeletSocket, "kubelet registration Unix domain socket path")
+	cdiOut := flag.String("cdi-path", "", "optional CDI v0.6.0 output path (e.g. /etc/cdi/open-vgpu.json; empty disables)")
+	apiSockPath := flag.String("api-socket", "", "optional HTTP/JSON Unix socket path for /v1/allocate & /v1/devices")
+	metricsAddr := flag.String("metrics-addr", "", "optional Prometheus HTTP bind address (e.g. :9402)")
 	printInventory := flag.Bool("print-inventory", false, "print discovered virtual device JSON once and exit (diagnostic mode)")
 	stageFrom := flag.String("stage-libs-from", "", "initContainer mode: atomically copy .so files and symlinks from this directory")
 	stageTo := flag.String("stage-libs-to", "", "initContainer mode: destination host directory (e.g. /opt/open-vgpu/lib)")
@@ -103,12 +111,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	srv := plugin.NewServer(alloc)
+	if *cdiOut != "" {
+		if err := srv.WriteCDISpec(*cdiOut); err != nil {
+			fmt.Fprintln(os.Stderr, "open-vgpu-k8s-plugin: write CDI:", err)
+		}
+	}
+
 	if *printInventory {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
 		_ = enc.Encode(map[string]any{
 			"resource": plugin.ResourceName,
-			"devices":  alloc.Devices(),
+			"devices":  srv.SnapshotDevices(),
 		})
 		return
 	}
@@ -133,7 +148,22 @@ func main() {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	srv := plugin.NewServer(alloc)
+	if *metricsAddr != "" {
+		ms := &http.Server{Addr: *metricsAddr, Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second}
+		go func() {
+			<-ctx.Done()
+			_ = ms.Close()
+		}()
+		go func() { _ = ms.ListenAndServe() }()
+	}
+	if *apiSockPath != "" {
+		go func() {
+			if err := srv.ServeUnix(ctx, *apiSockPath); err != nil {
+				fmt.Fprintln(os.Stderr, "open-vgpu-k8s-plugin: unix api:", err)
+			}
+		}()
+	}
+
 	fmt.Fprintf(os.Stderr, "open-vgpu-k8s-plugin: serving %s (%d virtual slices across %d GPUs) on %s\n",
 		plugin.ResourceName, len(alloc.Devices()), len(gpus), *socketPath)
 	if err := srv.ServeAndRegister(ctx, *socketPath, *kubeletSocket); err != nil {
