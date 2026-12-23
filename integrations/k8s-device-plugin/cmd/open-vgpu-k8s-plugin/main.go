@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -149,13 +150,23 @@ func main() {
 		fleetDone = srv.StartFleetSyncLoop(ctx, plugin.DefaultFleetSyncInterval, os.Getenv("OPEN_VGPU_HUB_URL"), fleetToken, os.Getenv("NODE_NAME"), nil)
 	}
 
+	// Stop through ctx, not os.Exit, so the kubelet socket is still removed.
+	var failed atomic.Bool
+	checkServe := func(name string, err error) {
+		if err != http.ErrServerClosed {
+			fmt.Fprintf(os.Stderr, "open-vgpu-k8s-plugin: %s listener: %v\n", name, err)
+			failed.Store(true)
+			stop()
+		}
+	}
+
 	if *metricsAddr != "" {
 		ms := &http.Server{Addr: *metricsAddr, Handler: srv.MetricsHandler(), ReadHeaderTimeout: 5 * time.Second}
 		go func() {
 			<-ctx.Done()
 			_ = ms.Close()
 		}()
-		go func() { _ = ms.ListenAndServe() }()
+		go func() { checkServe("metrics", ms.ListenAndServe()) }()
 	}
 	if *webhookAddr != "" {
 		ws := &http.Server{Addr: *webhookAddr, Handler: srv.WebhookHandler(), ReadHeaderTimeout: 5 * time.Second}
@@ -165,9 +176,9 @@ func main() {
 		}()
 		go func() {
 			if *tlsCert != "" && *tlsKey != "" {
-				_ = ws.ListenAndServeTLS(*tlsCert, *tlsKey)
+				checkServe("webhook", ws.ListenAndServeTLS(*tlsCert, *tlsKey))
 			} else {
-				_ = ws.ListenAndServe()
+				checkServe("webhook", ws.ListenAndServe())
 			}
 		}()
 	}
@@ -205,5 +216,8 @@ func main() {
 	<-telemetryDone
 	if fleetDone != nil {
 		<-fleetDone
+	}
+	if failed.Load() {
+		os.Exit(1)
 	}
 }

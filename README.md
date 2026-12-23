@@ -132,9 +132,10 @@ Deploy directly from GHCR's OCI registry — no `git clone` or manual node setup
 helm install open-vgpu oci://ghcr.io/nodus-compute/charts/open-vgpu \
   --version 0.3.3 \
   --namespace kube-system \
-  --set slicesPerGPU=8 \
-  --set webhook.enabled=true
+  --set slicesPerGPU=8
 ```
+
+The mutating webhook is optional and requires a TLS secret (`open-vgpu-webhook-tls`). See `webhook` in [charts/open-vgpu/values.yaml](charts/open-vgpu/values.yaml) before passing `--set webhook.enabled=true`.
 
 - **Kubelet gRPC Device Plugin (`open-vgpu.ai/gpu`)**: Single-GPU fault isolation (one unhealthy card never takes down sibling GPUs on an 8-GPU node) and automatic re-registration across kubelet restarts.
 - **Arbitrary MB & compute-% pod annotations**: Annotate pods with `open-vgpu.ai/gpumem: "12288"` and topology policy (`binpack`, `spread`, NVLink, NUMA) via the mutating webhook.
