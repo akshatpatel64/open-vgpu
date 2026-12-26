@@ -10,8 +10,10 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from open_vgpu.errors import Error
+from open_vgpu import vgpu_oss
 from open_vgpu.vgpu_oss import OpenVGPUManager
 
 RUNNER = """
@@ -112,6 +114,24 @@ class TestSliceLedger(unittest.TestCase):
             with self.assertRaises(ProcessLookupError):
                 os.kill(job_pid, 0)
             self.assertEqual(OpenVGPUManager(Path(td)).committed_mb(0), 0)
+
+
+class TestShimBuild(unittest.TestCase):
+    def test_shim_is_rebuilt_when_its_source_is_newer(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            src, out = Path(td) / "shim", Path(td) / "out"
+            src.mkdir()
+            (src / "openvgpu.c").write_text("v1")
+            (src / "build.sh").write_text('cp "$(dirname "$0")/openvgpu.c" "$1/libopenvgpu.so"\n')
+            with patch.object(vgpu_oss, "_shim_src_dir", return_value=src):
+                lib = vgpu_oss.ensure_open_shim(out)
+                self.assertEqual(lib.read_text(), "v1")
+                (src / "openvgpu.c").write_text("v2")
+                built = lib.stat().st_mtime
+                os.utime(src / "openvgpu.c", (built - 60, built - 60))
+                self.assertEqual(vgpu_oss.ensure_open_shim(out).read_text(), "v1")
+                os.utime(src / "openvgpu.c", (built + 60, built + 60))
+                self.assertEqual(vgpu_oss.ensure_open_shim(out).read_text(), "v2")
 
 
 if __name__ == "__main__":
