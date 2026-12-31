@@ -268,6 +268,11 @@ class TestTelemetryAndFleetUpgrade(unittest.TestCase):
                 enabled, reason = check_telemetry_enabled(st)
                 self.assertFalse(enabled)
                 self.assertIn("SCARF_NO_ANALYTICS", reason)
+            # the name the /telemetry privacy page tells users to export
+            with mock.patch.dict(os.environ, {"OPEN_VGPU_NO_TELEMETRY": "1"}):
+                enabled, reason = check_telemetry_enabled(st)
+                self.assertFalse(enabled)
+                self.assertIn("OPEN_VGPU_NO_TELEMETRY", reason)
 
     def test_03_cli_telemetry_disable_status_enable_and_global_config(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -3,7 +3,7 @@
 Strictly adheres to Open-Core (Model A) privacy & offline guarantees:
   - 100% Python stdlib; zero external dependencies.
   - Zero PII: no hostnames, usernames, file paths, command arguments, IP addresses, or tokens.
-  - Instant opt-out via `OPEN_VGPU_NO_ANALYTICS=1`, `DO_NOT_TRACK=1`, `SCARF_NO_ANALYTICS=1`,
+  - Instant opt-out via `OPEN_VGPU_NO_ANALYTICS=1`, `OPEN_VGPU_NO_TELEMETRY=1`, `DO_NOT_TRACK=1`, `SCARF_NO_ANALYTICS=1`,
     or `open-vgpu telemetry disable` (`<state_dir>/telemetry.json` / `~/.config/open-vgpu/telemetry.json`).
   - Automatically disabled whenever an active offline `Nodus Fabric Enterprise` (`nodus_lic_v1`)
     license is present so air-gapped enterprise fleets have zero outbound telemetry egress.
@@ -42,6 +42,7 @@ TELEMETRY_SCHEMA = "open_vgpu.telemetry.v1"
 DEFAULT_TELEMETRY_URL = "https://vgpu.nodus-compute.ai/api/v1/telemetry/ping"
 OPT_OUT_ENV_VARS: tuple[str, ...] = (
     "OPEN_VGPU_NO_ANALYTICS",
+    "OPEN_VGPU_NO_TELEMETRY",
     "DO_NOT_TRACK",
     "SCARF_NO_ANALYTICS",
 )

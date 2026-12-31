@@ -132,12 +132,12 @@ func isCIEnv(getenv func(string) string) bool {
 }
 
 // IsTelemetryOptedOut returns true when ANY supported opt-out environment variable
-// (OPEN_VGPU_NO_ANALYTICS, DO_NOT_TRACK, or SCARF_NO_ANALYTICS) is truthy ("1", "true", "yes", "on").
+// (OPEN_VGPU_NO_ANALYTICS, OPEN_VGPU_NO_TELEMETRY, DO_NOT_TRACK, or SCARF_NO_ANALYTICS) is truthy ("1", "true", "yes", "on").
 func IsTelemetryOptedOut(getenv func(string) string) bool {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
-	for _, key := range []string{"OPEN_VGPU_NO_ANALYTICS", "DO_NOT_TRACK", "SCARF_NO_ANALYTICS"} {
+	for _, key := range []string{"OPEN_VGPU_NO_ANALYTICS", "OPEN_VGPU_NO_TELEMETRY", "DO_NOT_TRACK", "SCARF_NO_ANALYTICS"} {
 		if isTruthyEnv(getenv(key)) {
 			return true
 		}

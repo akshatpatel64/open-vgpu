@@ -32,7 +32,7 @@ func shortSocketTempDir(t *testing.T) string {
 }
 
 func TestTelemetryOptOutMatrix(t *testing.T) {
-	optOutVars := []string{"OPEN_VGPU_NO_ANALYTICS", "DO_NOT_TRACK", "SCARF_NO_ANALYTICS"}
+	optOutVars := []string{"OPEN_VGPU_NO_ANALYTICS", "OPEN_VGPU_NO_TELEMETRY", "DO_NOT_TRACK", "SCARF_NO_ANALYTICS"}
 	cases := []struct {
 		val  string
 		want bool
