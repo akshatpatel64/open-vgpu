@@ -430,7 +430,18 @@ def load_or_create_host_master_key(state_dir: Path | str) -> bytes:
 
     fresh = secrets.token_bytes(32)
     encoded = base64.urlsafe_b64encode(fresh) + b"\n"
-    atomic_write_mode(local_kf, encoded, mode=0o400, secure_parent=True, error_code="insecure_key_file")
+    # Publish with link(), which fails if the key already exists: a concurrent first run
+    # must adopt the key that won, not replace it and orphan what the winner encrypted.
+    staged = st_dir / f".master.key.{secrets.token_hex(8)}"
+    atomic_write_mode(staged, encoded, mode=0o400, secure_parent=True, error_code="insecure_key_file")
+    try:
+        os.link(staged, local_kf)
+    except FileExistsError:
+        return load_or_create_host_master_key(state_dir)
+    except OSError as exc:
+        raise Error("insecure_key_file", f"cannot create master key {local_kf}: {exc}", 503) from None
+    finally:
+        staged.unlink(missing_ok=True)
     return fresh
 
 
